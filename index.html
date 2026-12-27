@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lidya, Ravza ve Ayşe'nin Park Oyunu V5</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #eef7f0;
+      color: #1f2937;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: #ffffff;
+      border-bottom: 1px solid #d1e7dd;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .nav { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #2f855a;
+      color: #fff;
+    }
+    button.secondary { background: #e2e8f0; color: #1e293b; }
+    button.danger { background: #c53030; color: #fff; }
+    main { max-width: 900px; margin: 16px auto; padding: 0 16px; }
+    .card {
+      background: #fff;
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+      margin-bottom: 14px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #edf2f7; font-size: 13px; }
+    #errBox {
+      display: none;
+      background: #fff5f5;
+      color: #9b2c2c;
+      border: 1px solid #feb2b2;
+      padding: 12px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      white-space: pre-wrap;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <strong>Park Oyunu V5</strong>
+      <span class="pill" id="statusPill">Can: 3 | Puan: 0</span>
+    </div>
+    <div class="nav">
+      <button type="button" id="btnStart">Başla</button>
+      <button type="button" class="secondary" id="btnPark">Park ve Bahçe</button>
+      <button type="button" class="secondary" id="btnRooms">Odalar</button>
+      <button type="button" class="danger" id="btnReset">Sıfırla</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="errBox"></div>
+    <div class="card" id="view"></div>
+  </main>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "park_oyunu_v5_safe_state";
+      const errBox = document.getElementById("errBox");
+      const view = document.getElementById("view");
+      const pill = document.getElementById("statusPill");
+
+      window.addEventListener("error", (e) => {
+        errBox.style.display = "block";
+        errBox.textContent = "Hata: " + (e.message || "Bilinmeyen hata");
+      });
+
+      const defaultState = {
+        screen: "home",
+        score: 0,
+        lives: 3,
+        activeChar: "Lidya",
+        rooms: {
+          Lidya: "Yıldızlı Oda",
+          Ravza: "Çiçekli Oda",
+          Ayşe: "Bulut Oda"
+        }
+      };
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { ...defaultState, rooms: { ...defaultState.rooms } };
+          const parsed = JSON.parse(raw);
+          return {
+            screen: typeof parsed.screen === "string" ? parsed.screen : "home",
+            score: Number.isFinite(parsed.score) ? parsed.score : 0,
+            lives: Number.isFinite(parsed.lives) ? parsed.lives : 3,
+            activeChar: typeof parsed.activeChar === "string" ? parsed.activeChar : "Lidya",
+            rooms: { ...defaultState.rooms, ...(parsed.rooms || {}) }
+          };
+        } catch (_) {
+          return { ...defaultState, rooms: { ...defaultState.rooms } };
+        }
+      }
+
+      let state = loadState();
+
+      function saveAndRender() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+        pill.textContent = `Can: ${state.lives} | Puan: ${state.score} | Karakter: ${state.activeChar}`;
+
+        if (state.screen === "park") {
+          view.innerHTML = `
+            <h2>Park ve Bahçe</h2>
+            <p>Yürüyüş yolu, bahçe köşesi ve kafe/içecek/tatlı durakları aktif.</p>
+            <div class="grid">
+              <div class="card"><strong>Kahve Dükkanı</strong><br><button type="button" data-gain="10">Sipariş Ver (+10)</button></div>
+              <div class="card"><strong>İçecek Standı</strong><br><button type="button" data-gain="15">Taze İçecek (+15)</button></div>
+              <div class="card"><strong>Tatlı Köşesi</strong><br><button type="button" data-gain="20">Tatlı Al (+20)</button></div>
+            </div>
+          `;
+          view.querySelectorAll("[data-gain]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              state.score += Number(btn.dataset.gain || 0);
+              saveAndRender();
+            });
+          });
+          return;
+        }
+
+        if (state.screen === "rooms") {
+          const chars = ["Lidya", "Ravza", "Ayşe"];
+          const themes = ["Yıldızlı Oda", "Çiçekli Oda", "Bulut Oda", "Bahçe Odası"];
+          view.innerHTML = `
+            <h2>Odalar</h2>
+            <div class="grid">
+              ${chars.map((c) => `
+                <div class="card">
+                  <strong>${c}</strong>
+                  <p>Mevcut: ${state.rooms[c]}</p>
+                  ${themes.map((t) => `<button type="button" class="secondary" data-char="${c}" data-theme="${t}" style="margin:3px 2px">${t}</button>`).join("")}
+                </div>
+              `).join("")}
+            </div>
+          `;
+          view.querySelectorAll("[data-char]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              state.rooms[btn.dataset.char] = btn.dataset.theme;
+              state.activeChar = btn.dataset.char;
+              saveAndRender();
+            });
+          });
+          return;
+        }
+
+        view.innerHTML = `
+          <h2>Oyun Ekranı</h2>
+          <p>Aktif karakter: <strong>${state.activeChar}</strong>. Etap puanı kazanmak için butona basın.</p>
+          <button type="button" id="btnCollect">Balon / Meyve Topla (+25)</button>
+        `;
+        const collectBtn = document.getElementById("btnCollect");
+        if (collectBtn) {
+          collectBtn.addEventListener("click", () => {
+            state.score += 25;
+            saveAndRender();
+          });
+        }
+      }
+
+      document.getElementById("btnStart").addEventListener("click", () => { state.screen = "home"; saveAndRender(); });
+      document.getElementById("btnPark").addEventListener("click", () => { state.screen = "park"; saveAndRender(); });
+      document.getElementById("btnRooms").addEventListener("click", () => { state.screen = "rooms"; saveAndRender(); });
+      document.getElementById("btnReset").addEventListener("click", () => {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        state = { ...defaultState, rooms: { ...defaultState.rooms } };
+        errBox.style.display = "none";
+        saveAndRender();
+      });
+
+      saveAndRender();
+    })();
+  </script>
+</body>
+</html>
